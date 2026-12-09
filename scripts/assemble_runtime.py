@@ -508,6 +508,8 @@ def assemble_bundle(source_repo: str, out_archive: str, target_arch: str = "univ
     for pkg_rel in (
         os.path.join("packages", "client", "ui-settings-models"),
         os.path.join("packages", "llm", "llm-pi-ai"),
+        os.path.join("packages", "shell", "tool-bash"),
+        os.path.join("packages", "fs", "tool-fs"),
     ):
         pkg_lib = os.path.join(source_repo, pkg_rel, "lib")
         if os.path.isdir(pkg_lib):
