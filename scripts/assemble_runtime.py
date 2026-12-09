@@ -196,6 +196,14 @@ def apply_mobile_runtime_quick_wins(work_dir: str):
             if row in src and f"{row}\n      disabled: true" not in src:
                 src = src.replace(row, f"{row}\n      disabled: true", 1)
                 changed = True
+        search_anchor = "    - id: web-search-deepseek\n      name: '@deepseek-ai/dsh-web-search-deepseek'\n      config:\n        apiKeyEnv: DEEPSEEK_API_KEY"
+        extra_search = (
+            "\n\n    - id: web-search-tavily\n      name: '@deepseek-ai/dsh-web-search-tavily'"
+            "\n\n    - id: web-search-brave\n      name: '@deepseek-ai/dsh-web-search-brave'"
+        )
+        if search_anchor in src and "web-search-tavily" not in src:
+            src = src.replace(search_anchor, search_anchor + extra_search, 1)
+            changed = True
         if changed:
             open(base_patch, "w", encoding="utf-8").write(src)
             print("[OK] Disabled otel / session-telemetry-otel in mobile cordis.patch.yml.")
@@ -510,6 +518,8 @@ def assemble_bundle(source_repo: str, out_archive: str, target_arch: str = "univ
         os.path.join("packages", "llm", "llm-pi-ai"),
         os.path.join("packages", "shell", "tool-bash"),
         os.path.join("packages", "fs", "tool-fs"),
+        os.path.join("packages", "web", "web-search-tavily"),
+        os.path.join("packages", "web", "web-search-brave"),
     ):
         pkg_lib = os.path.join(source_repo, pkg_rel, "lib")
         if os.path.isdir(pkg_lib):
