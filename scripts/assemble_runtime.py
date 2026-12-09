@@ -505,6 +505,14 @@ def assemble_bundle(source_repo: str, out_archive: str, target_arch: str = "univ
 
     print(f"[OK] Discovered and mapped {len(symlinks)} @deepseek-ai workspace packages.")
 
+    ui_models_lib = os.path.join(source_repo, "packages", "client", "ui-settings-models", "lib")
+    if os.path.isdir(ui_models_lib):
+        print("[*] 2b. Overlaying rebuilt @deepseek-ai/dsh-client-ui-settings-models/lib...")
+        copy_tree_files(
+            ui_models_lib,
+            os.path.join(work_dir, "packages", "client", "ui-settings-models", "lib"),
+        )
+
     print("[*] 3. Creating @deepseek-ai workspace symlinks in node_modules...")
     # Root node_modules/@deepseek-ai
     root_nm_dsh = os.path.join(work_dir, "node_modules", "@deepseek-ai")

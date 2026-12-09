@@ -69,6 +69,14 @@ jobs:
         with:
           python-version: '3.11'
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
       - name: Install Android Build Tools & System Utilities
         run: |
           for i in 1 2 3; do
@@ -119,6 +127,9 @@ jobs:
 
       - name: Assemble Runtime Bundle (${{ matrix.arch }}, .tar.zst)
         run: |
+          echo "[CI] Building @deepseek-ai/dsh-client-ui-settings-models..."
+          pnpm -C archives/dsh-source install --frozen-lockfile --ignore-scripts --filter @deepseek-ai/dsh-client-ui-settings-models...
+          pnpm -C archives/dsh-source --filter @deepseek-ai/dsh-client-ui-settings-models bundle
           python3 scripts/assemble_runtime.py --arch "${{ matrix.arch }}" archives/dsh-source "archives/dsh-termux-prebuilt-v0.2.2-rc.3-${{ matrix.arch }}.tar.zst"
           ls -lh "archives/dsh-termux-prebuilt-v0.2.2-rc.3-${{ matrix.arch }}.tar.zst"
 
