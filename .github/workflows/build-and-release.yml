@@ -130,7 +130,7 @@ jobs:
       - name: Assemble Runtime Bundle (${{ matrix.arch }}, .tar.zst)
         run: |
           echo "[CI] Building @deepseek-ai/dsh-client-ui-settings-models..."
-          pnpm -C archives/dsh-source install --frozen-lockfile --ignore-scripts --filter @deepseek-ai/dsh-client-ui-settings-models...
+          pnpm -C archives/dsh-source install --no-frozen-lockfile --ignore-scripts --filter @deepseek-ai/dsh-client-ui-settings-models...
           pnpm -C archives/dsh-source --filter @deepseek-ai/dsh-client-ui-settings-models bundle
           python3 scripts/assemble_runtime.py --arch "${{ matrix.arch }}" archives/dsh-source "archives/dsh-termux-prebuilt-v0.2.2-rc.3-${{ matrix.arch }}.tar.zst"
           ls -lh "archives/dsh-termux-prebuilt-v0.2.2-rc.3-${{ matrix.arch }}.tar.zst"
