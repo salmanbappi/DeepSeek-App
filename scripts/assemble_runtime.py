@@ -522,6 +522,7 @@ def assemble_bundle(source_repo: str, out_archive: str, target_arch: str = "univ
         os.path.join("packages", "web", "web-search-tavily"),
         os.path.join("packages", "web", "web-search-brave"),
         os.path.join("packages", "util", "ripgrep"),
+        os.path.join("packages", "subagent", "tool-subagent"),
     ):
         pkg_lib = os.path.join(source_repo, pkg_rel, "lib")
         if os.path.isdir(pkg_lib):
