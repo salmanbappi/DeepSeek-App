@@ -515,6 +515,7 @@ def assemble_bundle(source_repo: str, out_archive: str, target_arch: str = "univ
 
     for pkg_rel in (
         os.path.join("packages", "client", "ui-settings-models"),
+        os.path.join("packages", "client", "ui-settings-web-search"),
         os.path.join("packages", "llm", "llm-pi-ai"),
         os.path.join("packages", "shell", "tool-bash"),
         os.path.join("packages", "fs", "tool-fs"),
