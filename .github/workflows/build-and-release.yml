@@ -134,7 +134,8 @@ jobs:
           mkdir -p archives/dsh-source/packages/client/ui-settings-models/lib/types archives/dsh-source/packages/client/ui-settings-web-search/lib/types
           esbuild archives/dsh-source/packages/client/ui-settings-models/src/index.ts --outfile=archives/dsh-source/packages/client/ui-settings-models/lib/types/index.js --format=esm --bundle --platform=node
           esbuild archives/dsh-source/packages/client/ui-settings-web-search/src/index.ts --outfile=archives/dsh-source/packages/client/ui-settings-web-search/lib/types/index.js --format=esm --bundle --platform=node
-          pnpm -C archives/dsh-source --filter @deepseek-ai/dsh-client-ui-settings-models --filter @deepseek-ai/dsh-client-ui-settings-web-search bundle
+          pnpm -C archives/dsh-source --filter @deepseek-ai/dsh-client-ui-settings-models bundle
+          pnpm -C archives/dsh-source --filter @deepseek-ai/dsh-client-ui-settings-web-search bundle
           mkdir -p archives/dsh-source/packages/llm/llm-pi-ai/lib archives/dsh-source/packages/shell/tool-bash/lib archives/dsh-source/packages/fs/tool-fs/lib archives/dsh-source/packages/web/web-search-tavily/lib archives/dsh-source/packages/web/web-search-brave/lib
           esbuild archives/dsh-source/packages/llm/llm-pi-ai/src/index.ts --outfile=archives/dsh-source/packages/llm/llm-pi-ai/lib/index.js --bundle --format=esm --platform=node --packages=external
           esbuild archives/dsh-source/packages/shell/tool-bash/src/index.ts --outfile=archives/dsh-source/packages/shell/tool-bash/lib/index.js --bundle --format=esm --platform=node --packages=external
