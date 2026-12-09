@@ -136,12 +136,13 @@ jobs:
           esbuild archives/dsh-source/packages/client/ui-settings-web-search/src/index.ts --outfile=archives/dsh-source/packages/client/ui-settings-web-search/lib/types/index.js --format=esm --bundle --platform=node
           pnpm -C archives/dsh-source --filter @deepseek-ai/dsh-client-ui-settings-models bundle
           pnpm -C archives/dsh-source --filter @deepseek-ai/dsh-client-ui-settings-web-search bundle
-          mkdir -p archives/dsh-source/packages/llm/llm-pi-ai/lib archives/dsh-source/packages/shell/tool-bash/lib archives/dsh-source/packages/fs/tool-fs/lib archives/dsh-source/packages/web/web-search-tavily/lib archives/dsh-source/packages/web/web-search-brave/lib
+          mkdir -p archives/dsh-source/packages/llm/llm-pi-ai/lib archives/dsh-source/packages/shell/tool-bash/lib archives/dsh-source/packages/fs/tool-fs/lib archives/dsh-source/packages/web/web-search-tavily/lib archives/dsh-source/packages/web/web-search-brave/lib archives/dsh-source/packages/util/ripgrep/lib
           esbuild archives/dsh-source/packages/llm/llm-pi-ai/src/index.ts --outfile=archives/dsh-source/packages/llm/llm-pi-ai/lib/index.js --bundle --format=esm --platform=node --packages=external
           esbuild archives/dsh-source/packages/shell/tool-bash/src/index.ts --outfile=archives/dsh-source/packages/shell/tool-bash/lib/index.js --bundle --format=esm --platform=node --packages=external
           esbuild archives/dsh-source/packages/fs/tool-fs/src/index.ts --outfile=archives/dsh-source/packages/fs/tool-fs/lib/index.js --bundle --format=esm --platform=node --packages=external
           esbuild archives/dsh-source/packages/web/web-search-tavily/src/index.ts --outfile=archives/dsh-source/packages/web/web-search-tavily/lib/index.js --bundle --format=esm --platform=node --packages=external
           esbuild archives/dsh-source/packages/web/web-search-brave/src/index.ts --outfile=archives/dsh-source/packages/web/web-search-brave/lib/index.js --bundle --format=esm --platform=node --packages=external
+          esbuild archives/dsh-source/packages/util/ripgrep/src/index.ts --outfile=archives/dsh-source/packages/util/ripgrep/lib/index.js --bundle --format=esm --platform=node --packages=external
           python3 scripts/assemble_runtime.py --arch "${{ matrix.arch }}" archives/dsh-source "archives/dsh-termux-prebuilt-v0.2.2-rc.3-${{ matrix.arch }}.tar.zst"
           ls -lh "archives/dsh-termux-prebuilt-v0.2.2-rc.3-${{ matrix.arch }}.tar.zst"
 

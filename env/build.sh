@@ -50,12 +50,12 @@ build_bootstrap_tar() {
         curl -sSL "https://github.com/termux/termux-packages/releases/download/bootstrap-2026.11.15-r1%2Bapt.android-7/bootstrap-aarch64.zip" -o "$zip" || true
     fi
     [ -f "$zip" ] || { log "missing $zip"; return 1; }
-    log "Resolving 64-bit ARM nodejs, sqlite, and git packages..."
+    log "Resolving 64-bit ARM nodejs, sqlite, git, and ripgrep packages..."
     python3 "$ENV_DIR/scripts/fetch_termux_debs.py" \
         --arch aarch64 \
         --bootstrap-zip "$zip" \
         --out-dir "$deb_dir" \
-        nodejs sqlite git || true
+        nodejs sqlite git ripgrep || true
     local extra_args=()
     for deb in "$ENV_DIR/packages"/*.deb "$deb_dir"/*.deb; do
         [ -f "$deb" ] && extra_args+=("--extra-deb" "$deb")
@@ -74,12 +74,12 @@ build_bootstrap_arm_tar() {
         curl -sSL "https://github.com/termux/termux-packages/releases/download/bootstrap-2026.11.15-r1%2Bapt.android-7/bootstrap-arm.zip" -o "$zip" || true
     fi
     [ -f "$zip" ] || { log "missing $zip"; return 1; }
-    log "Resolving 32-bit ARM nodejs, sqlite, and git packages..."
+    log "Resolving 32-bit ARM nodejs, sqlite, git, and ripgrep packages..."
     python3 "$ENV_DIR/scripts/fetch_termux_debs.py" \
         --arch arm \
         --bootstrap-zip "$zip" \
         --out-dir "$deb_dir" \
-        nodejs sqlite git
+        nodejs sqlite git ripgrep
     local extra_args=()
     for deb in "$deb_dir"/*.deb; do
         [ -f "$deb" ] && extra_args+=("--extra-deb" "$deb")
