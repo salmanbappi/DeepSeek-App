@@ -129,11 +129,13 @@ jobs:
 
       - name: Assemble Runtime Bundle (${{ matrix.arch }}, .tar.zst)
         run: |
-          echo "[CI] Building @deepseek-ai/dsh-client-ui-settings-models..."
+          echo "[CI] Building @deepseek-ai/dsh-client-ui-settings-models and @deepseek-ai/dsh-llm-pi-ai..."
           pnpm -C archives/dsh-source install --no-frozen-lockfile --ignore-scripts --filter @deepseek-ai/dsh-client-ui-settings-models...
           mkdir -p archives/dsh-source/packages/client/ui-settings-models/lib/types
           esbuild archives/dsh-source/packages/client/ui-settings-models/src/index.ts --outfile=archives/dsh-source/packages/client/ui-settings-models/lib/types/index.js --format=esm --bundle --platform=node
           pnpm -C archives/dsh-source --filter @deepseek-ai/dsh-client-ui-settings-models bundle
+          mkdir -p archives/dsh-source/packages/llm/llm-pi-ai/lib
+          esbuild archives/dsh-source/packages/llm/llm-pi-ai/src/index.ts --outfile=archives/dsh-source/packages/llm/llm-pi-ai/lib/index.js --bundle --format=esm --platform=node --packages=external
           python3 scripts/assemble_runtime.py --arch "${{ matrix.arch }}" archives/dsh-source "archives/dsh-termux-prebuilt-v0.2.2-rc.3-${{ matrix.arch }}.tar.zst"
           ls -lh "archives/dsh-termux-prebuilt-v0.2.2-rc.3-${{ matrix.arch }}.tar.zst"
 
