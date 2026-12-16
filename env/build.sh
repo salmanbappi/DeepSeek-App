@@ -47,7 +47,7 @@ build_bootstrap_tar() {
     local deb_dir="$ENV_DIR/packages/aarch64"
     if [ ! -f "$zip" ]; then
         log "Downloading Termux bootstrap-aarch64.zip..."
-        curl -sSL "https://github.com/termux/termux-packages/releases/download/bootstrap-2026.11.15-r1%2Bapt.android-7/bootstrap-aarch64.zip" -o "$zip" || true
+        curl -sSL --fail --retry 3 --retry-delay 2 "https://github.com/termux/termux-packages/releases/download/bootstrap-2026.11.15-r1%2Bapt.android-7/bootstrap-aarch64.zip" -o "$zip"
     fi
     [ -f "$zip" ] || { log "missing $zip"; return 1; }
     log "Resolving 64-bit ARM nodejs, sqlite, git, and ripgrep packages..."
@@ -55,7 +55,7 @@ build_bootstrap_tar() {
         --arch aarch64 \
         --bootstrap-zip "$zip" \
         --out-dir "$deb_dir" \
-        nodejs sqlite git ripgrep || true
+        nodejs sqlite git ripgrep
     local extra_args=()
     for deb in "$ENV_DIR/packages"/*.deb "$deb_dir"/*.deb; do
         [ -f "$deb" ] && extra_args+=("--extra-deb" "$deb")
@@ -71,7 +71,7 @@ build_bootstrap_arm_tar() {
     local deb_dir="$ENV_DIR/packages/arm"
     if [ ! -f "$zip" ]; then
         log "Downloading Termux bootstrap-arm.zip..."
-        curl -sSL "https://github.com/termux/termux-packages/releases/download/bootstrap-2026.11.15-r1%2Bapt.android-7/bootstrap-arm.zip" -o "$zip" || true
+        curl -sSL --fail --retry 3 --retry-delay 2 "https://github.com/termux/termux-packages/releases/download/bootstrap-2026.11.15-r1%2Bapt.android-7/bootstrap-arm.zip" -o "$zip"
     fi
     [ -f "$zip" ] || { log "missing $zip"; return 1; }
     log "Resolving 32-bit ARM nodejs, sqlite, git, and ripgrep packages..."
@@ -113,8 +113,8 @@ pack_assets() {
         cp -f "$ENV_DIR/bootstrap/bootstrap.${ext}" "$ASSETS/env/bootstrap/"
     fi
     if [ "$arch" = "universal" ]; then
-        bootstrap_arm_has_node "$ext" || build_bootstrap_arm_tar "$ext" || true
-        [ -f "$ENV_DIR/bootstrap/bootstrap-arm.${ext}" ] && cp -f "$ENV_DIR/bootstrap/bootstrap-arm.${ext}" "$ASSETS/env/bootstrap/" || true
+        bootstrap_arm_has_node "$ext" || build_bootstrap_arm_tar "$ext"
+        [ -f "$ENV_DIR/bootstrap/bootstrap-arm.${ext}" ] && cp -f "$ENV_DIR/bootstrap/bootstrap-arm.${ext}" "$ASSETS/env/bootstrap/"
     elif [ "$arch" = "armeabi-v7a" ]; then
         bootstrap_arm_has_node "$ext" || build_bootstrap_arm_tar "$ext"
         cp -f "$ENV_DIR/bootstrap/bootstrap-arm.${ext}" "$ASSETS/env/bootstrap/"

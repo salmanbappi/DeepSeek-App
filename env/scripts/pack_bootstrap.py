@@ -10,6 +10,7 @@ import io
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tarfile
@@ -106,6 +107,8 @@ def extract_deb_into_bootstrap(deb_path, dest, trim, new_sl_lines):
                 added_links += 1
             elif m.isfile():
                 os.makedirs(os.path.dirname(target_path), exist_ok=True)
+                if os.path.lexists(target_path):
+                    os.unlink(target_path)
                 with tar.extractfile(m) as src, open(target_path, "wb") as dst:
                     shutil.copyfileobj(src, dst)
                 mode = m.mode & 0o7777
@@ -122,21 +125,29 @@ def extract_deb_into_bootstrap(deb_path, dest, trim, new_sl_lines):
         with open(dpkg_status, "r", encoding="utf-8", errors="replace") as f:
             status_content = f.read()
 
-    if f"Package: {pkg_name}\n" not in status_content:
-        stanza = (
-            f"Package: {pkg_name}\n"
-            f"Status: install ok installed\n"
-            f"Priority: optional\n"
-            f"Section: {ctrl_fields.get('Section', 'vcs')}\n"
-            f"Installed-Size: {ctrl_fields.get('Installed-Size', '0')}\n"
-            f"Maintainer: {ctrl_fields.get('Maintainer', 'Antigravity')}\n"
-            f"Architecture: {arch}\n"
-            f"Version: {version}\n"
-            f"Depends: {ctrl_fields.get('Depends', '')}\n"
-            f"Description: {ctrl_fields.get('Description', pkg_name)}\n\n"
-        )
-        with open(dpkg_status, "a", encoding="utf-8") as f:
-            f.write(stanza)
+    new_stanza = (
+        f"Package: {pkg_name}\n"
+        f"Status: install ok installed\n"
+        f"Priority: optional\n"
+        f"Section: {ctrl_fields.get('Section', 'vcs')}\n"
+        f"Installed-Size: {ctrl_fields.get('Installed-Size', '0')}\n"
+        f"Maintainer: {ctrl_fields.get('Maintainer', 'Antigravity')}\n"
+        f"Architecture: {arch}\n"
+        f"Version: {version}\n"
+        f"Depends: {ctrl_fields.get('Depends', '')}\n"
+        f"Description: {ctrl_fields.get('Description', pkg_name)}"
+    )
+    stanzas = [s for s in status_content.strip().split("\n\n") if s.strip()]
+    replaced = False
+    for idx, stanza in enumerate(stanzas):
+        if any(line == f"Package: {pkg_name}" for line in stanza.splitlines()):
+            stanzas[idx] = new_stanza
+            replaced = True
+            break
+    if not replaced:
+        stanzas.append(new_stanza)
+    with open(dpkg_status, "w", encoding="utf-8") as f:
+        f.write("\n\n".join(stanzas) + "\n\n")
 
     # Update var/lib/pkg/installed
     pkg_installed_dir = os.path.join(dest, "var", "lib", "pkg", "installed")
@@ -233,6 +244,142 @@ def prepatch_tree_for_package(dest: str, pkg_name: str) -> None:
 
     with open(os.path.join(dest, ".dsh-prepatched"), "w", encoding="utf-8") as f:
         f.write(pkg_name + "\n")
+
+
+ANDROID_SYSTEM_LIBS = frozenset({
+    "libc.so",
+    "libm.so",
+    "libdl.so",
+    "liblog.so",
+    "libandroid.so",
+    "libOpenSLES.so",
+    "libjnigraphics.so",
+    "libmediandk.so",
+    "libvulkan.so",
+    "libEGL.so",
+    "libGLESv2.so",
+    "libGLESv3.so",
+})
+
+
+def _read_elf_dt_needed(path: str) -> list[str]:
+    """Return DT_NEEDED library names for an ELF32 or ELF64 binary."""
+    with open(path, "rb") as f:
+        ehdr = f.read(64)
+        if len(ehdr) < 52 or ehdr[:4] != b"\x7fELF":
+            return []
+        ei_class = ehdr[4]
+        ei_data = ehdr[5]
+        endian = "<" if ei_data == 1 else ">"
+        if ei_class == 2:  # ELF64
+            e_phoff, = struct.unpack(endian + "Q", ehdr[32:40])
+            e_phentsize, e_phnum = struct.unpack(endian + "HH", ehdr[54:58])
+            phdr_fmt = endian + "IIQQQQQQ"
+        elif ei_class == 1:  # ELF32
+            e_phoff, = struct.unpack(endian + "I", ehdr[28:32])
+            e_phentsize, e_phnum = struct.unpack(endian + "HH", ehdr[42:46])
+            phdr_fmt = endian + "IIIIIIII"
+        else:
+            return []
+
+        loads = []
+        dyn_off = dyn_size = None
+        f.seek(e_phoff)
+        for _ in range(e_phnum):
+            ph = f.read(e_phentsize)
+            if len(ph) < struct.calcsize(phdr_fmt):
+                break
+            fields = struct.unpack(phdr_fmt, ph[:struct.calcsize(phdr_fmt)])
+            if ei_class == 2:
+                p_type, _p_flags, p_offset, p_vaddr, _p_paddr, p_filesz, _p_memsz, _p_align = fields
+            else:
+                p_type, p_offset, p_vaddr, _p_paddr, p_filesz, _p_memsz, _p_flags, _p_align = fields
+            if p_type == 1:  # PT_LOAD
+                loads.append((p_vaddr, p_filesz, p_offset))
+            elif p_type == 2:  # PT_DYNAMIC
+                dyn_off, dyn_size = p_offset, p_filesz
+
+        if dyn_off is None or not dyn_size:
+            return []
+
+        f.seek(dyn_off)
+        dyn_raw = f.read(dyn_size)
+        entry_fmt = endian + ("qQ" if ei_class == 2 else "iI")
+        entry_sz = struct.calcsize(entry_fmt)
+
+        needed_offsets = []
+        strtab_vaddr = None
+        strsz = 0
+        for off in range(0, len(dyn_raw) - entry_sz + 1, entry_sz):
+            d_tag, d_val = struct.unpack(entry_fmt, dyn_raw[off:off + entry_sz])
+            if d_tag == 0:  # DT_NULL
+                break
+            elif d_tag == 1:  # DT_NEEDED
+                needed_offsets.append(d_val)
+            elif d_tag == 5:  # DT_STRTAB
+                strtab_vaddr = d_val
+            elif d_tag == 10:  # DT_STRSZ
+                strsz = d_val
+
+        if strtab_vaddr is None or not strsz or not needed_offsets:
+            return []
+
+        strtab_off = None
+        for p_vaddr, p_filesz, p_offset in loads:
+            if p_vaddr <= strtab_vaddr < p_vaddr + p_filesz:
+                strtab_off = strtab_vaddr - p_vaddr + p_offset
+                break
+        if strtab_off is None:
+            return []
+
+        f.seek(strtab_off)
+        strtab = f.read(strsz)
+        libs = []
+        for noff in needed_offsets:
+            if 0 <= noff < len(strtab):
+                end = strtab.find(b"\x00", noff)
+                if end == -1:
+                    end = len(strtab)
+                libs.append(strtab[noff:end].decode("utf-8", errors="replace"))
+        return libs
+
+
+def verify_bootstrap_elf_deps(dest: str) -> None:
+    """Verify all DT_NEEDED shared libraries for critical binaries exist in dest/lib."""
+    lib_dir = os.path.join(dest, "lib")
+    available: dict[str, str] = {}
+    if os.path.isdir(lib_dir):
+        for entry in os.listdir(lib_dir):
+            available[entry] = os.path.join(lib_dir, entry)
+
+    roots = ["bin/node", "bin/git", "bin/rg", "bin/sqlite3", "bin/bash", "bin/curl"]
+    queue: list[tuple[str, str]] = []
+    for rel in roots:
+        p = os.path.join(dest, rel)
+        if os.path.isfile(p):
+            queue.append((rel, p))
+
+    checked: set[str] = set()
+    missing: list[str] = []
+    while queue:
+        label, path = queue.pop(0)
+        if label in checked:
+            continue
+        checked.add(label)
+        for lib_name in _read_elf_dt_needed(path):
+            if lib_name in ANDROID_SYSTEM_LIBS:
+                continue
+            if lib_name not in available:
+                missing.append(f"{label} -> {lib_name}")
+            elif lib_name not in checked:
+                queue.append((f"lib/{lib_name}", available[lib_name]))
+
+    if missing:
+        raise RuntimeError(
+            "Bootstrap ELF dependency audit failed! Missing shared libraries in usr/lib:\n  - "
+            + "\n  - ".join(missing)
+        )
+    print(f"[pack_bootstrap] ELF dependency audit passed ({len(checked)} binaries/libs verified)")
     print(f"[pack_bootstrap] Pre-patched for {pkg_name}: {elf_patched} ELFs, {text_patched} scripts")
 
 
@@ -334,6 +481,8 @@ def pack_bootstrap(zip_path, out_tar_gz, trim=True, extra_debs=None, prepatch_pk
 
         if prepatch_pkg:
             prepatch_tree_for_package(dest, prepatch_pkg)
+
+        verify_bootstrap_elf_deps(dest)
 
         print(f"[pack_bootstrap] Extracted: {total_files - pruned_files} base files "
               f"(pruned {pruned_files} doc/man files, ~{pruned_bytes / (1024 * 1024):.2f} MB)")
