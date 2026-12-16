@@ -69,22 +69,11 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 11.28.5
-
       - name: Install Android Build Tools & System Utilities
         run: |
           for i in 1 2 3; do
             sudo apt-get update && sudo apt-get install -y --fix-missing aapt zipalign apksigner file zip unzip gzip zstd && break || sleep 5
           done
-          npm install -g esbuild
 
       - name: Prepare Android Build Tools & Keystore
         run: |
@@ -116,12 +105,10 @@ jobs:
       - name: Cross-Compile Native Binaries (${{ matrix.arch }})
         run: |
           mkdir -p archives
-          echo "[CI] Cloning deepseek-harness source..."
-          git clone --depth 1 https://github.com/salmanbappi/deepseek-harness.git archives/dsh-source
 
           if [ "${{ matrix.arch }}" != "arm64-v8a" ] && [ ! -f "vendor/native/android-arm/pty.node" ]; then
             echo "[CI] Building 32-bit armeabi-v7a pty.node with Android NDK..."
-            bash scripts/build_pty_node.sh --arch android-arm --dsh-source archives/dsh-source
+            bash scripts/build_pty_node.sh --arch android-arm
           fi
           echo "[CI] Building native zstd decompression binary (${{ matrix.arch }})..."
           bash scripts/build_zstd.sh --arch "${{ matrix.arch }}"
@@ -129,25 +116,9 @@ jobs:
 
       - name: Assemble Runtime Bundle (${{ matrix.arch }}, .tar.zst)
         run: |
-          echo "[CI] Building @deepseek-ai/dsh-client-ui-settings-models, ui-settings-web-search, and host plugins..."
-          pnpm -C archives/dsh-source install --no-frozen-lockfile --ignore-scripts --filter @deepseek-ai/dsh-client-ui-settings-models... --filter @deepseek-ai/dsh-client-ui-settings-web-search...
-          mkdir -p archives/dsh-source/packages/client/ui-settings-models/lib/types archives/dsh-source/packages/client/ui-settings-web-search/lib/types
-          esbuild archives/dsh-source/packages/client/ui-settings-models/src/index.ts --outfile=archives/dsh-source/packages/client/ui-settings-models/lib/types/index.js --format=esm --bundle --platform=node
-          esbuild archives/dsh-source/packages/client/ui-settings-web-search/src/index.ts --outfile=archives/dsh-source/packages/client/ui-settings-web-search/lib/types/index.js --format=esm --bundle --platform=node
-          pnpm -C archives/dsh-source --filter @deepseek-ai/dsh-client-ui-settings-models bundle
-          pnpm -C archives/dsh-source --filter @deepseek-ai/dsh-client-ui-settings-web-search bundle
-          mkdir -p archives/dsh-source/packages/llm/llm-pi-ai/lib archives/dsh-source/packages/shell/tool-bash/lib archives/dsh-source/packages/fs/tool-fs/lib archives/dsh-source/packages/web/web-search-tavily/lib archives/dsh-source/packages/web/web-search-brave/lib archives/dsh-source/packages/web/web-fetch-http/lib archives/dsh-source/packages/util/http-proxy/lib archives/dsh-source/packages/util/ripgrep/lib archives/dsh-source/packages/subagent/tool-subagent/lib
-          esbuild archives/dsh-source/packages/llm/llm-pi-ai/src/index.ts --outfile=archives/dsh-source/packages/llm/llm-pi-ai/lib/index.js --bundle --format=esm --platform=node --packages=external
-          esbuild archives/dsh-source/packages/shell/tool-bash/src/index.ts --outfile=archives/dsh-source/packages/shell/tool-bash/lib/index.js --bundle --format=esm --platform=node --packages=external
-          esbuild archives/dsh-source/packages/fs/tool-fs/src/index.ts --outfile=archives/dsh-source/packages/fs/tool-fs/lib/index.js --bundle --format=esm --platform=node --packages=external
-          esbuild archives/dsh-source/packages/web/web-search-tavily/src/index.ts --outfile=archives/dsh-source/packages/web/web-search-tavily/lib/index.js --bundle --format=esm --platform=node --packages=external
-          esbuild archives/dsh-source/packages/web/web-search-brave/src/index.ts --outfile=archives/dsh-source/packages/web/web-search-brave/lib/index.js --bundle --format=esm --platform=node --packages=external
-          esbuild archives/dsh-source/packages/web/web-fetch-http/src/index.ts --outfile=archives/dsh-source/packages/web/web-fetch-http/lib/index.js --bundle --format=esm --platform=node --packages=external
-          esbuild archives/dsh-source/packages/util/http-proxy/src/index.ts --outfile=archives/dsh-source/packages/util/http-proxy/lib/index.js --bundle --format=esm --platform=node --packages=external
-          esbuild archives/dsh-source/packages/util/ripgrep/src/index.ts --outfile=archives/dsh-source/packages/util/ripgrep/lib/index.js --bundle --format=esm --platform=node --packages=external
-          esbuild archives/dsh-source/packages/subagent/tool-subagent/src/index.ts --outfile=archives/dsh-source/packages/subagent/tool-subagent/lib/index.js --bundle --format=esm --platform=node --packages=external
-          python3 scripts/assemble_runtime.py --arch "${{ matrix.arch }}" archives/dsh-source "archives/dsh-termux-prebuilt-v0.2.2-rc.3-${{ matrix.arch }}.tar.zst"
-          ls -lh "archives/dsh-termux-prebuilt-v0.2.2-rc.3-${{ matrix.arch }}.tar.zst"
+          CORE_VER=$(grep '^CORE_VERSION=' config/app.env | cut -d= -f2)
+          python3 scripts/assemble_runtime.py --arch "${{ matrix.arch }}" "archives/dsh-mobile-prebuilt-v${CORE_VER}-${{ matrix.arch }}.tar.zst"
+          ls -lh "archives/dsh-mobile-prebuilt-v${CORE_VER}-${{ matrix.arch }}.tar.zst"
 
       - name: Build Pre-Patched zstd Termux Bootstrap (${{ matrix.arch }})
         run: |

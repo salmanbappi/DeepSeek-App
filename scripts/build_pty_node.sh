@@ -95,8 +95,13 @@ curl -fsSL "https://nodejs.org/dist/${NODE_HEADERS_VER}/node-${NODE_HEADERS_VER}
 
 PTY_PKG="$WORK_DIR/package"
 if [ -n "$DSH_SOURCE" ] && [ -f "$DSH_SOURCE/patches/node-pty@${NODE_PTY_VER}.patch" ]; then
-    echo "[*] Applying node-pty mobile patch..."
+    echo "[*] Applying node-pty mobile patch from dsh-source..."
     patch -p1 -d "$PTY_PKG" -i "$DSH_SOURCE/patches/node-pty@${NODE_PTY_VER}.patch" || true
+else
+    echo "[*] Fetching node-pty mobile patch from salmanbappi/deepseek-harness..."
+    if curl -fsSL "https://raw.githubusercontent.com/salmanbappi/deepseek-harness/master/patches/node-pty%40${NODE_PTY_VER}.patch" -o "$WORK_DIR/node-pty.patch"; then
+        patch -p1 -d "$PTY_PKG" -i "$WORK_DIR/node-pty.patch" || true
+    fi
 fi
 
 OUT_DIR="$PROJECT_ROOT/vendor/native/$TARGET_ABI"

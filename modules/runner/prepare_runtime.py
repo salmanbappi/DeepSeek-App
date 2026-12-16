@@ -16,7 +16,19 @@ RUNNER_DIR = os.path.dirname(os.path.abspath(__file__))
 MODULES_DIR = os.path.dirname(RUNNER_DIR)
 PROJECT_ROOT = os.path.dirname(MODULES_DIR)
 
-DEFAULT_DIRECT_URL = "https://github.com/salmanbappi/deepseek-harness/releases/download/v0.2.2-rc.3/dsh-termux-prebuilt-v0.2.2-rc.3.tar.gz"
+def read_core_version() -> str:
+    app_env = os.path.join(PROJECT_ROOT, "config", "app.env")
+    if os.path.isfile(app_env):
+        with open(app_env, "r", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if line.startswith("CORE_VERSION="):
+                    return line.split("=", 1)[1].strip().lstrip("v")
+    return "0.3.0-rc.3"
+
+
+CORE_VERSION = read_core_version()
+DEFAULT_DIRECT_URL = f"https://github.com/salmanbappi/deepseek-harness/releases/download/v{CORE_VERSION}/dsh-mobile-prebuilt-v{CORE_VERSION}.tar.zst"
 
 
 def sha256_file(path):
@@ -153,11 +165,12 @@ def prepare(dest_runtime_dir: str) -> bool:
             subprocess.check_call(["tar", "-czf", dsh_tar, "-C", dsh_source, "."])
             print(f"[OK] Packaged dsh.tar.gz ({os.path.getsize(dsh_tar) / (1024*1024):.2f} MB)")
         else:
-            tmp_archive = os.path.join(dest_runtime_dir, "dsh-prebuilt.tar.gz")
+            ext = ".tar.zst" if DEFAULT_DIRECT_URL.endswith(".tar.zst") else ".tar.gz"
+            tmp_archive = os.path.join(dest_runtime_dir, f"dsh-prebuilt{ext}")
             if download_prebuilt_archive(tmp_archive):
                 archive = tmp_archive
                 shutil.copy2(archive, dsh_tar)
-                print(f"[OK] Staged downloaded dsh.tar.gz ({os.path.getsize(dsh_tar) / (1024*1024):.2f} MB)")
+                print(f"[OK] Staged downloaded {dsh_name} ({os.path.getsize(dsh_tar) / (1024*1024):.2f} MB)")
             else:
                 local_dsh = os.path.expanduser("~/deepseek-harness")
                 if os.path.isdir(local_dsh):
