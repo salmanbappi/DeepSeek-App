@@ -244,6 +244,7 @@ def prepatch_tree_for_package(dest: str, pkg_name: str) -> None:
 
     with open(os.path.join(dest, ".dsh-prepatched"), "w", encoding="utf-8") as f:
         f.write(pkg_name + "\n")
+    print(f"[pack_bootstrap] Pre-patched for {pkg_name}: {elf_patched} ELFs, {text_patched} scripts")
 
 
 ANDROID_SYSTEM_LIBS = frozenset({
@@ -380,7 +381,6 @@ def verify_bootstrap_elf_deps(dest: str) -> None:
             + "\n  - ".join(missing)
         )
     print(f"[pack_bootstrap] ELF dependency audit passed ({len(checked)} binaries/libs verified)")
-    print(f"[pack_bootstrap] Pre-patched for {pkg_name}: {elf_patched} ELFs, {text_patched} scripts")
 
 
 def pack_bootstrap(zip_path, out_tar_gz, trim=True, extra_debs=None, prepatch_pkg=None):
