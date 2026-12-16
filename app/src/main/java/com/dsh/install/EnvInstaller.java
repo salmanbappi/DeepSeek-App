@@ -204,13 +204,13 @@ public final class EnvInstaller {
                 restoreQuarantine(prefix, quarantined);
                 throw new IOException("cannot atomically publish staging prefix " + stage);
             }
-            if (!bashSmokeTest(context, prefix)) {
+            if (!bashSmokeTest(context, prefix) || !nodeSmokeTest(context, prefix)) {
                 File failed = new File(parent, ".usr-failed-" + UUID.randomUUID());
                 if (!prefix.renameTo(failed)) {
                     Log.e(TAG, "new prefix failed smoke test and could not be quarantined: " + prefix);
                 }
                 restoreQuarantine(prefix, quarantined);
-                throw new IOException("installed bash failed its smoke test; prefix preserved for diagnosis");
+                throw new IOException("installed bash or node failed its smoke test; prefix preserved for diagnosis");
             }
             writeSmokeMarker(context, prefix, manifest.bundleId);
             if (discardReplacedPrefix && quarantined != null) {
@@ -234,8 +234,8 @@ public final class EnvInstaller {
                                                String bootstrapAsset, EnvBundleManifest manifest) {
         File nodeBin = new File(prefix, "bin/node");
         File sqliteLib = new File(prefix, "lib/libsqlite3.so");
-        if (!nodeBin.isFile() || !sqliteLib.exists()) {
-            Log.w(TAG, "existing prefix lacks node or libsqlite3; forcing fresh install for DeepSeek...");
+        if (!nodeBin.isFile() || !sqliteLib.exists() || !nodeSmokeTest(context, prefix)) {
+            Log.w(TAG, "existing prefix lacks working node or libsqlite3; forcing fresh install for DeepSeek...");
             installFresh(context, assets, prefix, bootstrapAsset, manifest, false);
             return true;
         }
@@ -415,10 +415,20 @@ public final class EnvInstaller {
     }
 
     private static boolean bashSmokeTest(Context context, File prefix) {
+        return runBinarySmokeTest(context, prefix, new File(prefix, "bin/bash"), "-c", "exit 0");
+    }
+
+    private static boolean nodeSmokeTest(Context context, File prefix) {
+        return runBinarySmokeTest(context, prefix, new File(prefix, "bin/node"), "-v");
+    }
+
+    private static boolean runBinarySmokeTest(Context context, File prefix, File binary, String... args) {
         Process process = null;
         try {
-            ProcessBuilder builder = new ProcessBuilder(
-                    new File(prefix, "bin/bash").getAbsolutePath(), "-c", "exit 0");
+            String[] cmd = new String[1 + args.length];
+            cmd[0] = binary.getAbsolutePath();
+            System.arraycopy(args, 0, cmd, 1, args.length);
+            ProcessBuilder builder = new ProcessBuilder(cmd);
             builder.directory(context.getFilesDir());
             builder.redirectErrorStream(true);
             builder.environment().put("PREFIX", prefix.getAbsolutePath());
@@ -441,7 +451,7 @@ public final class EnvInstaller {
             if (process != null) {
                 process.destroyForcibly();
             }
-            Log.w(TAG, "bash smoke test failed: " + e.getMessage());
+            Log.w(TAG, binary.getName() + " smoke test failed: " + e.getMessage());
             return false;
         }
     }

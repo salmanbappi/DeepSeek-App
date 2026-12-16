@@ -95,12 +95,10 @@ public final class CoreLauncher {
             Log.i(TAG, "warm-boot fast-path hit (" + checkMs + "ms); launching node directly");
         } else {
             BootMetrics.setColdInstall(true);
-            // 2. Ensure Termux bootstrap is extracted first so node & bash are available
+            // 2. Ensure Termux bootstrap is installed & upgraded before launching node
             long tEnv = SystemClock.elapsedRealtime();
-            if (!EnvInstaller.isInstalled(context)) {
-                Log.i(TAG, "First boot: installing Termux bootstrap environment...");
-                EnvInstaller.install(context);
-            }
+            Log.i(TAG, "Ensuring Termux bootstrap environment is installed and up to date...");
+            EnvInstaller.install(context);
             BootMetrics.setEnvCheckMs(SystemClock.elapsedRealtime() - tEnv);
 
             // 3. Extract DeepSeek runtime bundle & web UI
