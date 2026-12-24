@@ -80,7 +80,10 @@ public final class AndroidBridge {
             return;
         }
         lastStallReportMs = now;
-        com.dsh.core.CoreServiceLauncher.restart(appContext, "Connection handshake timed out; restarting core...");
+        // Do not unconditionally kill/restart a live core process on a WebView
+        // reconnect warning (e.g. while the app is backgrounded). Route through
+        // the safe liveness check instead.
+        com.dsh.core.CoreServiceLauncher.checkHealth(appContext);
     }
 
     @JavascriptInterface

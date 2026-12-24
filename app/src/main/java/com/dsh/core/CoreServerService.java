@@ -253,147 +253,72 @@ public final class CoreServerService extends Service {
 
     private void runResumeHealthCheckAsync() {
         long now = System.currentTimeMillis();
-        if (now - lastHealthCheckMs < 3000L || !healthCheckInFlight.compareAndSet(false, true)) {
+        if (now - lastHealthCheckMs < 5000L || !healthCheckInFlight.compareAndSet(false, true)) {
             return;
         }
         lastHealthCheckMs = now;
         final String url = CoreRuntimeState.serverUrl;
+        final int port = CoreRuntimeState.httpsPort;
         if (url == null || CoreRuntimeState.restarting) {
             healthCheckInFlight.set(false);
             return;
         }
         new Thread(() -> {
             try {
-                if (!probeEventsReady(url)) {
-                    Log.w(TAG, "Resume $events health check failed; restarting core");
-                    if (!destroyed && supervisor != null) {
-                        supervisor.restartCore("Core connection unresponsive; restarting...");
-                    }
+                // Only restart if the core is genuinely unreachable (process gone or
+                // loopback port closed) across consecutive checks. Never SIGKILL a
+                // live process just because a single $events WS probe timed out while
+                // Node is busy running a tool call or streaming an active turn.
+                int probePort = resolvePort(url, port);
+                if (probePort <= 0) {
+                    return;
                 }
+                if (isCoreReachable(probePort)) {
+                    return;
+                }
+                try {
+                    Thread.sleep(2000L);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+                if (destroyed || CoreRuntimeState.restarting || supervisor == null) {
+                    return;
+                }
+                if (isCoreReachable(probePort)) {
+                    Log.i(TAG, "Core port recovered on retry; keeping live process");
+                    return;
+                }
+                if (!supervisor.isAlive()) {
+                    Log.w(TAG, "Core process is no longer alive; supervisor loop will restart it");
+                    return;
+                }
+                Log.w(TAG, "Core port " + probePort + " unreachable across 2 checks while process is alive; restarting core");
+                supervisor.restartCore("Core connection unresponsive; restarting...");
             } finally {
                 healthCheckInFlight.set(false);
             }
         }, "CoreHealthCheck").start();
     }
 
-    /** Verifies HTTP token auth + /api/remote.mux $events stream readiness within 3.5s. */
-    private static boolean probeEventsReady(String serverUrl) {
-        java.net.Socket sock = null;
+    private static int resolvePort(String serverUrl, int fallbackPort) {
         try {
-            java.net.URI uri = java.net.URI.create(serverUrl);
-            int port = uri.getPort();
-            if (port <= 0) {
-                return false;
+            int port = java.net.URI.create(serverUrl).getPort();
+            if (port > 0) {
+                return port;
             }
-            String pathAndQuery = uri.getRawPath();
-            if (pathAndQuery == null || pathAndQuery.isEmpty()) {
-                pathAndQuery = "/";
-            }
-            if (uri.getRawQuery() != null && !uri.getRawQuery().isEmpty()) {
-                pathAndQuery += "?" + uri.getRawQuery();
-            }
-            java.net.URL authUrl = new java.net.URL("http://127.0.0.1:" + port + pathAndQuery);
-            java.net.HttpURLConnection conn = (java.net.HttpURLConnection) authUrl.openConnection();
-            conn.setInstanceFollowRedirects(false);
-            conn.setConnectTimeout(2000);
-            conn.setReadTimeout(2500);
-            int code = conn.getResponseCode();
-            String cookieHeader = null;
-            java.util.List<String> cookies = conn.getHeaderFields().get("Set-Cookie");
-            if (cookies != null) {
-                for (String c : cookies) {
-                    if (c != null && c.startsWith("dsh-auth-")) {
-                        int semi = c.indexOf(';');
-                        cookieHeader = semi > 0 ? c.substring(0, semi) : c;
-                        break;
-                    }
-                }
-            }
-            conn.disconnect();
-            if ((code != 200 && code != 303 && code != 302) || cookieHeader == null) {
-                return false;
-            }
+        } catch (Exception ignored) {
+        }
+        return fallbackPort;
+    }
 
-            sock = new java.net.Socket("127.0.0.1", port);
-            sock.setSoTimeout(3500);
-            java.io.OutputStream out = sock.getOutputStream();
-            java.io.InputStream in = sock.getInputStream();
-            String req = "GET /api/remote.mux HTTP/1.1\r\n"
-                    + "Host: 127.0.0.1:" + port + "\r\n"
-                    + "Upgrade: websocket\r\n"
-                    + "Connection: Upgrade\r\n"
-                    + "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
-                    + "Sec-WebSocket-Version: 13\r\n"
-                    + "Origin: http://127.0.0.1:" + port + "\r\n"
-                    + "Cookie: " + cookieHeader + "\r\n\r\n";
-            out.write(req.getBytes("UTF-8"));
-            out.flush();
-
-            StringBuilder hdr = new StringBuilder();
-            int b;
-            while ((b = in.read()) != -1) {
-                hdr.append((char) b);
-                int len = hdr.length();
-                if (len >= 4 && hdr.substring(len - 4).equals("\r\n\r\n")) {
-                    break;
-                }
-                if (len > 4096) {
-                    return false;
-                }
-            }
-            if (!hdr.toString().contains(" 101 ")) {
-                return false;
-            }
-
-            // Send masked WS text frame: {"type":"open","streamId":"hc","endpoint":"$events","payload":{"args":{}}}
-            byte[] payload = "{\"type\":\"open\",\"streamId\":\"hc\",\"endpoint\":\"$events\",\"payload\":{\"args\":{}}}".getBytes("UTF-8");
-            byte[] mask = new byte[]{0x12, 0x34, 0x56, 0x78};
-            java.io.ByteArrayOutputStream frame = new java.io.ByteArrayOutputStream();
-            frame.write(0x81);
-            frame.write(0x80 | payload.length);
-            frame.write(mask);
-            for (int i = 0; i < payload.length; i++) {
-                frame.write(payload[i] ^ mask[i & 3]);
-            }
-            out.write(frame.toByteArray());
-            out.flush();
-
-            byte[] buf = new byte[1024];
-            long deadline = System.currentTimeMillis() + 3500L;
-            StringBuilder received = new StringBuilder();
-            while (System.currentTimeMillis() < deadline) {
-                int n = in.read(buf);
-                if (n <= 0) {
-                    return false;
-                }
-                received.append(new String(buf, 0, n, "ISO-8859-1"));
-                if (received.toString().contains("\"ready\"")) {
-                    // Send a clean masked WebSocket Close frame (code 1000) so the server
-                    // does not retain a half-open peer or log an abrupt reset.
-                    try {
-                        byte[] closeFrame = new byte[]{
-                            (byte) 0x88, (byte) 0x82,
-                            0x12, 0x34, 0x56, 0x78,
-                            (byte) (0x03 ^ 0x12), (byte) (0xE8 ^ 0x34)
-                        };
-                        out.write(closeFrame);
-                        out.flush();
-                    } catch (Exception ignored) {
-                    }
-                    return true;
-                }
-            }
-            return false;
+    private static boolean isCoreReachable(int port) {
+        try (java.net.Socket sock = new java.net.Socket()) {
+            sock.connect(new java.net.InetSocketAddress("127.0.0.1", port), 1500);
+            return true;
         } catch (Exception e) {
-            Log.w(TAG, "probeEventsReady failed: " + e.getMessage());
+            Log.w(TAG, "isCoreReachable failed on port " + port + ": " + e.getMessage());
             return false;
-        } finally {
-            if (sock != null) {
-                try {
-                    sock.close();
-                } catch (Exception ignored) {
-                }
-            }
         }
     }
 

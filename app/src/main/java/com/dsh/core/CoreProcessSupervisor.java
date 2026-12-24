@@ -77,6 +77,10 @@ public final class CoreProcessSupervisor {
         }
     }
 
+    public boolean isAlive() {
+        return ProcessUtils.isAlive(process);
+    }
+
     public void restartCore(String reason) {
         if (stopping) {
             return;

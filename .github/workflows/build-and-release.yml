@@ -2,6 +2,8 @@ name: Build and Release DeepSeek APK
 
 on:
   push:
+    branches:
+      - main
     tags:
       - 'v*'
   workflow_dispatch:
@@ -9,7 +11,7 @@ on:
       tag_name:
         description: 'Release Tag (e.g. v1.0.0)'
         required: false
-        default: 'v1.0.0'
+        default: ''
       draft:
         description: 'Create Draft Release'
         type: boolean
@@ -27,8 +29,57 @@ permissions:
   contents: write
 
 jobs:
+  prepare-release:
+    name: Resolve & Bump Version
+    runs-on: ubuntu-latest
+    outputs:
+      tag_name: ${{ steps.version.outputs.tag_name }}
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Bump Version & Push Tag
+        id: version
+        run: |
+          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            TAG="${{ github.ref_name }}"
+            echo "[CI] Using pushed tag $TAG"
+          elif [[ "${{ github.event_name }}" == "workflow_dispatch" && -n "${{ github.event.inputs.tag_name }}" ]]; then
+            TAG="${{ github.event.inputs.tag_name }}"
+            echo "[CI] Using manual tag $TAG"
+          else
+            git fetch --tags --force
+            LATEST=$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n 1)
+            if [ -z "$LATEST" ]; then
+              LATEST="v1.0.0"
+            fi
+            VER="${LATEST#v}"
+            IFS='.' read -r major minor patch <<< "$VER"
+            NEXT_VER="${major}.${minor}.$((patch + 1))"
+            TAG="v${NEXT_VER}"
+            CODE=$(( major * 10000 + minor * 100 + patch + 1 ))
+            echo "[CI] Auto-bumping $LATEST -> $TAG (code $CODE)"
+
+            sed -i -E "s/^APP_VERSION_NAME=.*/APP_VERSION_NAME=${NEXT_VER}/" config/app.env
+            sed -i -E "s/^APP_VERSION_CODE=.*/APP_VERSION_CODE=${CODE}/" config/app.env
+
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git add config/app.env
+            if ! git diff --cached --quiet; then
+              git commit -m "chore(release): ${TAG} [skip ci]"
+              git push origin "HEAD:main"
+            fi
+            git tag -a "$TAG" -m "Release ${TAG}"
+            git push origin "$TAG"
+          fi
+          echo "tag_name=$TAG" >> "$GITHUB_OUTPUT"
+
   build-apk:
     name: Build ${{ matrix.apk }}
+    needs: prepare-release
     runs-on: ubuntu-latest
     strategy:
       fail-fast: true
@@ -127,7 +178,7 @@ jobs:
 
       - name: Sync App Version from Tag
         run: |
-          TAG="${{ github.event.inputs.tag_name || github.ref_name }}"
+          TAG="${{ needs.prepare-release.outputs.tag_name }}"
           if [[ "$TAG" =~ ^v?([0-9]+\.[0-9]+\.[0-9]+) ]]; then
             VER="${BASH_REMATCH[1]}"
             echo "[CI] Updating config/app.env to version $VER (from $TAG)..."
@@ -158,7 +209,7 @@ jobs:
 
   release:
     name: Package & Publish Release
-    needs: build-apk
+    needs: [prepare-release, build-apk]
     runs-on: ubuntu-latest
 
     steps:
@@ -187,11 +238,10 @@ jobs:
             dist/SHA256SUMS.txt
 
       - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event.inputs.tag_name || github.ref_name }}
-          name: ${{ format('DeepSeek Mobile {0}', github.event.inputs.tag_name || github.ref_name) }}
+          tag_name: ${{ needs.prepare-release.outputs.tag_name }}
+          name: ${{ format('DeepSeek Mobile {0}', needs.prepare-release.outputs.tag_name) }}
           draft: ${{ github.event.inputs.draft || false }}
           prerelease: ${{ github.event.inputs.prerelease || false }}
           make_latest: true
