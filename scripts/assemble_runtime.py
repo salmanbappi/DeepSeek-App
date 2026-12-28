@@ -11,10 +11,54 @@ import os
 import shutil
 import subprocess
 import sys
+import tarfile
+import tempfile
+import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(SCRIPT_DIR)
 ARCHIVES_DIR = os.path.join(PROJECT_ROOT, "archives")
+
+SHARP_MOBILE_PACKAGES = [
+    ("sharp", "https://registry.npmjs.org/sharp/-/sharp-0.35.5.tgz"),
+    ("@img/sharp-wasm32", "https://registry.npmjs.org/@img/sharp-wasm32/-/sharp-wasm32-0.35.5.tgz"),
+    ("@emnapi/runtime", "https://registry.npmjs.org/@emnapi/runtime/-/runtime-1.11.3.tgz"),
+    ("@img/colour", "https://registry.npmjs.org/@img/colour/-/colour-1.1.0.tgz"),
+    ("detect-libc", "https://registry.npmjs.org/detect-libc/-/detect-libc-2.1.2.tgz"),
+    ("semver", "https://registry.npmjs.org/semver/-/semver-7.8.6.tgz"),
+]
+
+
+def ensure_sharp_mobile_runtime(work_dir: str) -> None:
+    """Ensure sharp JS wrapper and its wasm32/pure-JS deps exist in node_modules/."""
+    root_nm = os.path.join(work_dir, "node_modules")
+    missing = [
+        (name, url)
+        for name, url in SHARP_MOBILE_PACKAGES
+        if not os.path.isfile(os.path.join(root_nm, name, "package.json"))
+    ]
+    if not missing:
+        print("[OK] sharp wasm32 runtime and wrapper dependencies already present.")
+        return
+    print(f"[*] 3b. Installing missing sharp mobile package(s): {', '.join(n for n, _ in missing)}...")
+    for name, url in missing:
+        dest = os.path.join(root_nm, name)
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix="dsh_sharp_") as tmp:
+            tgz = os.path.join(tmp, "pkg.tgz")
+            req = urllib.request.Request(url, headers={"User-Agent": "DeepSeek-App-Builder/1.0"})
+            with urllib.request.urlopen(req, timeout=60) as resp, open(tgz, "wb") as out:
+                shutil.copyfileobj(resp, out)
+            with tarfile.open(tgz, "r:gz") as tf:
+                if hasattr(tarfile, "data_filter"):
+                    tf.extractall(path=tmp, filter="data")
+                else:
+                    tf.extractall(path=tmp)
+            pkg_src = os.path.join(tmp, "package")
+            if os.path.exists(dest):
+                shutil.rmtree(dest)
+            shutil.copytree(pkg_src, dest)
+    print("[OK] Installed sharp mobile runtime packages.")
 
 
 def read_core_version() -> str:
@@ -103,6 +147,8 @@ def assemble_bundle(out_archive: str, target_arch: str = "universal", core_versi
             shutil.copy2(injected[0][1], os.path.join(build_rel, "pty.node"))
 
     print(f"[OK] Injected pty.node for {', '.join(allowed_prebuilds)}.")
+
+    ensure_sharp_mobile_runtime(work_dir)
 
     boot_wrapper = os.path.join(SCRIPT_DIR, "dsh_boot.mjs")
     cli_lib = os.path.join(work_dir, "apps", "cli", "lib")
