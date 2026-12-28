@@ -24,7 +24,7 @@ def read_core_version() -> str:
                 line = line.strip()
                 if line.startswith("CORE_VERSION="):
                     return line.split("=", 1)[1].strip().lstrip("v")
-    return "0.3.0-rc.3"
+    return "0.4.0-rc.1"
 
 
 CORE_VERSION = read_core_version()
