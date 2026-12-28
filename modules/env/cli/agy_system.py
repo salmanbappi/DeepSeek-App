@@ -111,13 +111,13 @@ def main():
     # notify
     p_notify = subparsers.add_parser("notify")
     p_notify.add_argument("action", choices=["post", "cancel"], default="post", nargs="?")
-    p_notify.add_argument("-t", "--title", default="Antigravity")
+    p_notify.add_argument("-t", "--title", default="DeepSeek")
     p_notify.add_argument("-m", "--message")
-    p_notify.add_argument("--tag", default="agy_task")
+    p_notify.add_argument("--tag", default="dsh_task")
     p_notify.add_argument("--id", type=int, default=1001)
     p_notify.add_argument("--progress", type=int, help="0-100 progress value")
     p_notify.add_argument("--ongoing", action="store_true")
-    p_notify.add_argument("--channel", default="agy_tasks")
+    p_notify.add_argument("--channel", default="dsh_tasks")
     p_notify.set_defaults(func=cmd_notify)
 
     # open

@@ -480,6 +480,11 @@ public class MainActivity extends Activity
                     != PackageManager.PERMISSION_GRANTED) {
                 needed.add(android.Manifest.permission.RECORD_AUDIO);
             }
+            if (Build.VERSION.SDK_INT >= 33
+                    && checkSelfPermission("android.permission.POST_NOTIFICATIONS")
+                    != PackageManager.PERMISSION_GRANTED) {
+                needed.add("android.permission.POST_NOTIFICATIONS");
+            }
             if (!needed.isEmpty()) {
                 requestPermissions(needed.toArray(new String[0]), REQUEST_MEDIA_PERMISSIONS);
             }

@@ -5,7 +5,7 @@ try:
 except ImportError:
     import client
 
-def notify(title: str, message: str, progress: Optional[int] = None, tag: str = "agy_status", channel: str = "agy_tasks", ongoing: bool = False) -> Dict[str, Any]:
+def notify(title: str, message: str, progress: Optional[int] = None, tag: str = "dsh_status", channel: str = "dsh_tasks", ongoing: bool = False) -> Dict[str, Any]:
     payload = {"action": "post", "title": title, "message": message, "tag": tag, "channel": channel}
     if progress is not None:
         payload["progress"] = max(0, min(100, progress))

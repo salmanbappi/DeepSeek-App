@@ -95,12 +95,23 @@ public final class NotificationHandler {
         }
     }
 
+    private static String resolveChannel(String requested) {
+        if (CHANNEL_ALERTS.equals(requested) || "agy_alerts".equals(requested)) {
+            return CHANNEL_ALERTS;
+        }
+        return CHANNEL_TASKS;
+    }
+
+    private static int defaultIdForTag(String tag) {
+        return tag.hashCode() & 0x7fffffff;
+    }
+
     public JSONObject handle(JSONObject payload) {
         JSONObject resp = new JSONObject();
         try {
             String action = payload.optString("action", "post");
             String tag = payload.optString("tag", "dsh_task");
-            int id = payload.optInt("id", (int) (System.currentTimeMillis() % 100000));
+            int id = payload.has("id") ? payload.optInt("id") : defaultIdForTag(tag);
 
             if ("cancel".equalsIgnoreCase(action)) {
                 if (manager != null) {
@@ -115,7 +126,7 @@ public final class NotificationHandler {
             String message = payload.optString("message", "");
             int progress = payload.optInt("progress", -1);
             boolean ongoing = payload.optBoolean("ongoing", false);
-            String channel = payload.optString("channel", CHANNEL_TASKS);
+            String channel = resolveChannel(payload.optString("channel", CHANNEL_TASKS));
 
             if (manager == null) {
                 resp.put("ok", false);

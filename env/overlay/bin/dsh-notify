@@ -4,7 +4,44 @@ set -e
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)"
 PREFIX="${PREFIX:-$(cd -- "$SCRIPT_DIR/.." 2>/dev/null && pwd)}"
+APP_FILES="$(dirname "$PREFIX")"
 RISH_BIN="$PREFIX/bin/rish"
+
+gateway_notify() {
+    local action="$1"
+    local tag="$2"
+    local title="${3:-}"
+    local message="${4:-}"
+    local port_file="$APP_FILES/logs/gateway.port"
+    local token_file="$APP_FILES/logs/gateway.token"
+    [ -f "$port_file" ] && [ -f "$token_file" ] || return 1
+    command -v python3 >/dev/null 2>&1 || return 1
+    python3 - "$port_file" "$token_file" "$action" "$tag" "$title" "$message" <<'PY' >/dev/null 2>&1
+import json, sys, urllib.request
+port_file, token_file, action, tag, title, message = sys.argv[1:7]
+port = open(port_file, "r", encoding="utf-8").read().strip()
+token = open(token_file, "r", encoding="utf-8").read().strip()
+if not port.isdigit() or not token:
+    sys.exit(1)
+payload = {"action": action, "tag": tag}
+if action == "post":
+    payload.update({"title": title, "message": message, "channel": "dsh_tasks"})
+data = json.dumps({"command": "notify", "payload": payload}).encode("utf-8")
+req = urllib.request.Request(
+    f"http://127.0.0.1:{port}/gateway",
+    data=data,
+    headers={
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {token}",
+        "X-DSH-Token": token,
+    },
+)
+opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+with opener.open(req, timeout=2.0) as resp:
+    body = json.loads(resp.read().decode("utf-8"))
+sys.exit(0 if body.get("ok") else 1)
+PY
+}
 
 USAGE="Usage: dsh-notify [post|cancel|list] [options]
 Commands:
@@ -16,7 +53,7 @@ Commands:
 CMD="${1:-post}"
 shift || true
 
-TITLE="Antigravity"
+TITLE="DeepSeek"
 SUBTITLE=""
 MESSAGE=""
 TAG="dsh_$(date +%s)"
@@ -65,12 +102,16 @@ done
 if [ "$CMD" = "post" ]; then
     if [ -z "$MESSAGE" ] && [ -n "$TITLE" ]; then
         MESSAGE="$TITLE"
-        TITLE="Antigravity"
+        TITLE="DeepSeek"
     fi
 
     BODY_TEXT="$MESSAGE"
     if [ -n "$SUBTITLE" ]; then
         BODY_TEXT="[$SUBTITLE] $MESSAGE"
+    fi
+
+    if gateway_notify post "$TAG" "$TITLE" "$BODY_TEXT"; then
+        exit 0
     fi
 
     if [ -x "$RISH_BIN" ]; then
@@ -101,6 +142,9 @@ if [ "$CMD" = "post" ]; then
     echo "[dsh-notify] notification queued: $TITLE - $MESSAGE"
 
 elif [ "$CMD" = "cancel" ]; then
+    if gateway_notify cancel "$TAG"; then
+        exit 0
+    fi
     if [ -x "$RISH_BIN" ]; then
         "$RISH_BIN" -c "cmd notification cancel $(printf %q "$TAG")" 2>/dev/null || true
     fi
