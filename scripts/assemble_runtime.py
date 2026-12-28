@@ -7,7 +7,9 @@ published by `salmanbappi/deepseek-harness` CI, injects ABI-specific native `pty
 binaries and `dsh_boot.mjs`, and packages the final `.tar.zst` / `.tar.gz` for the APK.
 """
 import argparse
+import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -59,6 +61,23 @@ def ensure_sharp_mobile_runtime(work_dir: str) -> None:
                 shutil.rmtree(dest)
             shutil.copytree(pkg_src, dest)
     print("[OK] Installed sharp mobile runtime packages.")
+
+
+def patch_missing_client_version(work_dir: str, core_version: str) -> None:
+    """Backfill DSH_CLIENT_VERSION in shipped client bundles built without it."""
+    target = os.path.join(work_dir, "packages", "client", "ui-settings-account", "lib", "client.js")
+    if not os.path.isfile(target):
+        return
+    with open(target, "r", encoding="utf-8") as f:
+        src = f.read()
+    pattern = re.compile(r"(?:\(\s*\{\s*\}\s*\)|\{\s*\}|process\.env)\s*\.\s*DSH_CLIENT_VERSION\b")
+    patched, count = pattern.subn(json.dumps(core_version), src)
+    if count > 0:
+        with open(target, "w", encoding="utf-8") as f:
+            f.write(patched)
+        print(f"[OK] Backfilled DSH_CLIENT_VERSION={core_version!r} in ui-settings-account/lib/client.js ({count} site(s)).")
+    else:
+        print("[OK] DSH_CLIENT_VERSION already defined in ui-settings-account/lib/client.js.")
 
 
 def read_core_version() -> str:
@@ -149,6 +168,7 @@ def assemble_bundle(out_archive: str, target_arch: str = "universal", core_versi
     print(f"[OK] Injected pty.node for {', '.join(allowed_prebuilds)}.")
 
     ensure_sharp_mobile_runtime(work_dir)
+    patch_missing_client_version(work_dir, core_version)
 
     boot_wrapper = os.path.join(SCRIPT_DIR, "dsh_boot.mjs")
     cli_lib = os.path.join(work_dir, "apps", "cli", "lib")
