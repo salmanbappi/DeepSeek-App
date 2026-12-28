@@ -10,8 +10,36 @@ PROJECT_ROOT="$(cd "$ENV_DIR/.." && pwd)"
 ASSETS="${ASSETS:-$ENV_DIR/dist}"
 TARGET_ARCH="${TARGET_ARCH:-universal}"
 PREPATCH_PKG="${PREPATCH_PKG:-com.dsh}"
+PNPM_VERSION="11.28.5"
+PNPM_SHA256="1ef4e447a68713656064f3f174c0f44719960a043a3fe2299169d08cf1dbf8ee"
+PNPM_URL="https://registry.npmjs.org/pnpm/-/pnpm-${PNPM_VERSION}.tgz"
 
 log() { printf 'build: %s\n' "$*" >&2; }
+
+ensure_pnpm_tgz() {
+    local out="$ENV_DIR/packages/pnpm/pnpm-${PNPM_VERSION}.tgz"
+    mkdir -p "$(dirname "$out")"
+    if [ -f "$out" ]; then
+        local actual
+        actual="$(sha256sum "$out" | cut -d' ' -f1)"
+        if [ "$actual" = "$PNPM_SHA256" ]; then
+            printf '%s\n' "$out"
+            return 0
+        fi
+        log "Cached pnpm tarball hash mismatch ($actual); re-downloading..."
+        rm -f "$out"
+    fi
+    log "Downloading pnpm@${PNPM_VERSION} tarball..."
+    curl -sSL --fail --retry 3 --retry-delay 2 "$PNPM_URL" -o "$out"
+    local actual
+    actual="$(sha256sum "$out" | cut -d' ' -f1)"
+    if [ "$actual" != "$PNPM_SHA256" ]; then
+        rm -f "$out"
+        log "pnpm@${PNPM_VERSION} SHA256 mismatch: got $actual, want $PNPM_SHA256"
+        return 1
+    fi
+    printf '%s\n' "$out"
+}
 
 can_use_zstd_for_arch() {
     local arch="$1"
@@ -56,11 +84,13 @@ build_bootstrap_tar() {
         --bootstrap-zip "$zip" \
         --out-dir "$deb_dir" \
         nodejs sqlite git ripgrep
+    local pnpm_tgz
+    pnpm_tgz="$(ensure_pnpm_tgz)"
     local extra_args=()
     for deb in "$ENV_DIR/packages"/*.deb "$deb_dir"/*.deb; do
         [ -f "$deb" ] && extra_args+=("--extra-deb" "$deb")
     done
-    python3 "$ENV_DIR/scripts/pack_bootstrap.py" --zip "$zip" --out "$out" --prepatch-pkg "$PREPATCH_PKG" "${extra_args[@]}"
+    python3 "$ENV_DIR/scripts/pack_bootstrap.py" --zip "$zip" --out "$out" --prepatch-pkg "$PREPATCH_PKG" --pnpm-tgz "$pnpm_tgz" "${extra_args[@]}"
     log "bootstrap.${ext}: $(du -h "$out" | cut -f1)"
 }
 
@@ -80,11 +110,13 @@ build_bootstrap_arm_tar() {
         --bootstrap-zip "$zip" \
         --out-dir "$deb_dir" \
         nodejs sqlite git ripgrep
+    local pnpm_tgz
+    pnpm_tgz="$(ensure_pnpm_tgz)"
     local extra_args=()
     for deb in "$deb_dir"/*.deb; do
         [ -f "$deb" ] && extra_args+=("--extra-deb" "$deb")
     done
-    python3 "$ENV_DIR/scripts/pack_bootstrap.py" --zip "$zip" --out "$out" --prepatch-pkg "$PREPATCH_PKG" "${extra_args[@]}"
+    python3 "$ENV_DIR/scripts/pack_bootstrap.py" --zip "$zip" --out "$out" --prepatch-pkg "$PREPATCH_PKG" --pnpm-tgz "$pnpm_tgz" "${extra_args[@]}"
     log "bootstrap-arm.${ext}: $(du -h "$out" | cut -f1)"
 }
 

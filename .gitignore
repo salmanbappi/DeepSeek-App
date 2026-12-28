@@ -14,6 +14,7 @@ vendor/*
 !vendor/native/
 env/packages/arm/
 env/packages/aarch64/
+env/packages/pnpm/
 
 # Archives and binaries
 *.tar

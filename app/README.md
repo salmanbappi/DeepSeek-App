@@ -79,6 +79,7 @@ graph TD
   - Собирает сквозную телеметрию запуска (`[boot_metrics]` от `MainActivity`/`CoreServerService` до `dsh_boot.mjs` и первой отрисовки WebView) и хранит составной маркер `noBackupFilesDir/boot_state.stamp` для мгновенного пропуска проверок на теплом старте.
 - **`CoreEnvironment` & `DeviceProfile`**:
   - Определяет профиль устройства (ABI 32/64-бит, наличие ARMv8 crypto/atomics/LSE, семейство SoC, legacy ARMv8.0-ядра вроде Cortex-A53/A57, объем RAM) и выставляет `GODEBUG`, `NODE_OPTIONS`, `UV_THREADPOOL_SIZE`, `NODE_COMPILE_CACHE` (в `noBackupFilesDir`), `DSH_DEVICE_TIER` и политику фоновых sidecar-задач.
+  - Метод `buildSafePath(...)` формирует `PATH` (`runtime/bin`, `$PREFIX/bin`, `/system/bin` и доступные каталоги из унаследованного `PATH`), отфильтровывая недоступные для поиска (`X_OK`) директории вроде `/system/xbin`, чтобы отсутствующие команды завершались `ENOENT`, а не `EACCES`.
 - **`CoreLauncher`**:
   - Управляет установкой фазы 1 (`CoreInstaller`: ключ кэша по `manifestHash` и проверка `bin.js`, без лишней перераспаковки при обновлении APK; `TermuxPrefixRewriter` с маркером `length:mtime` для `bash`; `ShellBridgeInstaller` v4 с TLS-переменными) и запуском нативного процесса.
   - Содержит `killOrphanCoreProcesses()`: сканирует `/proc` и принудительно завершает (`SIGKILL`) зависшие orphan-процессы (`runtime/dsh` / `apps/cli/lib/bin.js` с `--profile`) от предыдущих сессий перед стартом.

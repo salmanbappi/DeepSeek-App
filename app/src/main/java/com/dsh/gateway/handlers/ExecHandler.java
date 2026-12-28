@@ -95,7 +95,8 @@ public final class ExecHandler {
             pb.environment().put("HOME", home);
             pb.environment().put("PREFIX", prefix);
             pb.environment().put("TMPDIR", context.getCacheDir().getAbsolutePath());
-            pb.environment().put("PATH", home + "/runtime/bin:" + prefix + "/bin:/system/bin:" + System.getenv("PATH"));
+            pb.environment().put("PATH", com.dsh.core.CoreEnvironment.buildSafePath(
+                    new File(home, "runtime/bin"), new File(prefix, "bin"), System.getenv("PATH")));
             pb.environment().put("RISH_APPLICATION_ID", context.getPackageName());
             if (useRish) {
                 pb.environment().remove("LD_LIBRARY_PATH");

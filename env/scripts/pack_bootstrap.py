@@ -383,7 +383,65 @@ def verify_bootstrap_elf_deps(dest: str) -> None:
     print(f"[pack_bootstrap] ELF dependency audit passed ({len(checked)} binaries/libs verified)")
 
 
-def pack_bootstrap(zip_path, out_tar_gz, trim=True, extra_debs=None, prepatch_pkg=None):
+def extract_pnpm_into_bootstrap(pnpm_tgz: str, dest: str) -> None:
+    """Install a pure-JS pnpm npm tarball into lib/node_modules/pnpm with bin/pnpm and bin/pnpx wrappers."""
+    if not os.path.isfile(pnpm_tgz):
+        raise FileNotFoundError(f"pnpm tarball not found: {pnpm_tgz}")
+
+    print(f"[pack_bootstrap] Installing pnpm from: {pnpm_tgz}")
+    target_root = os.path.realpath(os.path.join(dest, "lib", "node_modules", "pnpm"))
+    if os.path.exists(target_root):
+        shutil.rmtree(target_root)
+    os.makedirs(target_root, exist_ok=True)
+
+    added_files = 0
+    with tarfile.open(pnpm_tgz, "r:*") as tar:
+        for m in tar.getmembers():
+            parts = m.name.lstrip("./").split("/")
+            if not parts or parts[0] != "package" or len(parts) < 2:
+                continue
+            rel_parts = parts[1:]
+            if any(p in ("", ".", "..") for p in rel_parts):
+                continue
+            rel_name = "/".join(rel_parts)
+            target_path = os.path.realpath(os.path.join(target_root, rel_name))
+            if not target_path.startswith(target_root + os.sep):
+                raise ValueError(f"Unsafe path in pnpm tarball: {m.name}")
+            if m.isdir():
+                os.makedirs(target_path, exist_ok=True)
+            elif m.isfile():
+                os.makedirs(os.path.dirname(target_path), exist_ok=True)
+                with tar.extractfile(m) as src, open(target_path, "wb") as dst:
+                    shutil.copyfileobj(src, dst)
+                mode = m.mode & 0o7777
+                if mode:
+                    os.chmod(target_path, mode)
+                added_files += 1
+            else:
+                raise ValueError(f"Unsupported entry type in pnpm tarball: {m.name}")
+
+    bin_dir = os.path.join(dest, "bin")
+    os.makedirs(bin_dir, exist_ok=True)
+    for cmd_name, entry_rel in (("pnpm", "bin/pnpm.mjs"), ("pnpx", "bin/pnpx.mjs")):
+        entry_path = os.path.join(target_root, entry_rel)
+        if not os.path.isfile(entry_path):
+            raise FileNotFoundError(f"Expected pnpm entrypoint missing: {entry_path}")
+        wrapper_path = os.path.join(bin_dir, cmd_name)
+        if os.path.lexists(wrapper_path):
+            os.unlink(wrapper_path)
+        wrapper = (
+            "#!/data/data/com.termux/files/usr/bin/sh\n"
+            'BIN_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"\n'
+            f'exec "$BIN_DIR/node" "$BIN_DIR/../lib/node_modules/pnpm/{entry_rel}" "$@"\n'
+        )
+        with open(wrapper_path, "w", encoding="utf-8") as f:
+            f.write(wrapper)
+        os.chmod(wrapper_path, 0o755)
+
+    print(f"[pack_bootstrap] Installed pnpm ({added_files} files) with bin/pnpm and bin/pnpx wrappers")
+
+
+def pack_bootstrap(zip_path, out_tar_gz, trim=True, extra_debs=None, prepatch_pkg=None, pnpm_tgz=None):
     if not os.path.isfile(zip_path):
         raise FileNotFoundError(f"Input zip not found: {zip_path}")
 
@@ -452,6 +510,10 @@ def pack_bootstrap(zip_path, out_tar_gz, trim=True, extra_debs=None, prepatch_pk
         if extra_debs:
             for deb in extra_debs:
                 extract_deb_into_bootstrap(deb, dest, trim, new_sl_lines)
+
+        # Install architecture-independent pure-JS pnpm if provided
+        if pnpm_tgz:
+            extract_pnpm_into_bootstrap(pnpm_tgz, dest)
 
         # Patch bin/bash hardcoded termux profile paths
         bash_bin = os.path.join(dest, "bin", "bash")
@@ -529,10 +591,11 @@ def main():
     parser.add_argument("--out", required=True, help="Path to output bootstrap.tar.gz")
     parser.add_argument("--no-trim", action="store_true", help="Do not prune doc/man files")
     parser.add_argument("--extra-deb", action="append", default=[], help="Extra deb packages to bundle into bootstrap")
+    parser.add_argument("--pnpm-tgz", default=None, help="Path to pure-JS pnpm npm tarball to install into lib/node_modules/pnpm")
     parser.add_argument("--prepatch-pkg", default=None, help="Pre-patch ELF/scripts for fixed package ID (e.g. com.dsh)")
     args = parser.parse_args()
 
-    pack_bootstrap(args.zip, args.out, trim=not args.no_trim, extra_debs=args.extra_deb, prepatch_pkg=args.prepatch_pkg)
+    pack_bootstrap(args.zip, args.out, trim=not args.no_trim, extra_debs=args.extra_deb, prepatch_pkg=args.prepatch_pkg, pnpm_tgz=args.pnpm_tgz)
 
 
 if __name__ == "__main__":

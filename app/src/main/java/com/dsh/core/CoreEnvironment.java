@@ -1,12 +1,17 @@
 package com.dsh.core;
 
 import android.content.Context;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.system.OsConstants;
 import android.util.Log;
 
 import com.dsh.runtime.RuntimeManager;
 
 import java.io.File;
+import java.util.LinkedHashSet;
 import java.util.Map;
+import java.util.Set;
 
 /** Builds the environment for the glibc core child process. */
 public final class CoreEnvironment {
@@ -67,11 +72,7 @@ public final class CoreEnvironment {
         File runtimeBash = new File(bin, "bash");
         env.put("PREFIX", prefix.getAbsolutePath());
         File prefixBin = new File(prefix, "bin");
-        String finalPath = bin.getAbsolutePath() + ":" + prefixBin.getAbsolutePath();
-        if (inheritedPath != null && !inheritedPath.isEmpty()) {
-            finalPath += ":" + inheritedPath;
-        }
-        env.put("PATH", finalPath);
+        env.put("PATH", buildSafePath(bin, prefixBin, inheritedPath));
         if (runtimeBash.isFile() && runtimeBash.canExecute()) {
             env.put("SHELL", runtimeBash.getAbsolutePath());
         } else if (prefixBash.isFile() && prefixBash.canExecute()) {
@@ -163,6 +164,44 @@ public final class CoreEnvironment {
             env.put("LD_LIBRARY_PATH", prefixLib.getAbsolutePath());
         }
         env.remove("LD_PRELOAD");
+    }
+
+    /**
+     * Builds a PATH prioritizing runtime/bin, $PREFIX/bin, and /system/bin while
+     * skipping inherited directories (such as /system/xbin) that fail X_OK.
+     * On Android, an unsearchable directory on PATH turns execvp ENOENT lookups into EACCES.
+     */
+    public static String buildSafePath(File runtimeBin, File prefixBin, String inheritedPath) {
+        Set<String> entries = new LinkedHashSet<>();
+        if (runtimeBin != null) {
+            entries.add(runtimeBin.getAbsolutePath());
+        }
+        if (prefixBin != null) {
+            entries.add(prefixBin.getAbsolutePath());
+        }
+        entries.add("/system/bin");
+        if (inheritedPath != null && !inheritedPath.isEmpty()) {
+            for (String part : inheritedPath.split(File.pathSeparator)) {
+                if (part.isEmpty() || entries.contains(part)) {
+                    continue;
+                }
+                try {
+                    if (Os.access(part, OsConstants.X_OK)) {
+                        entries.add(part);
+                    }
+                } catch (ErrnoException ignored) {
+                    // Drop nonexistent or SELinux-denied dirs so missing commands report ENOENT.
+                }
+            }
+        }
+        StringBuilder sb = new StringBuilder();
+        for (String entry : entries) {
+            if (sb.length() > 0) {
+                sb.append(File.pathSeparatorChar);
+            }
+            sb.append(entry);
+        }
+        return sb.toString();
     }
 
     private static void configureNodeCompileCache(Context context, boolean is32Bit, Map<String, String> env) {

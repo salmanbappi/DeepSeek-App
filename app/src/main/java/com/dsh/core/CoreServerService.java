@@ -83,8 +83,8 @@ public final class CoreServerService extends Service {
         env.put("PREFIX", prefix);
         env.put("TMPDIR", getCacheDir().getAbsolutePath());
         env.put("LD_LIBRARY_PATH", prefix + "/lib");
-        String sysPath = System.getenv("PATH");
-        env.put("PATH", files + "/runtime/bin:" + prefix + "/bin:/system/bin" + (sysPath != null ? ":" + sysPath : ""));
+        env.put("PATH", CoreEnvironment.buildSafePath(
+                new File(files, "runtime/bin"), new File(prefix, "bin"), System.getenv("PATH")));
         env.put("DSH_HOME", files + "/.dsh");
         env.put("AGY_APPLICATION_ID", getPackageName());
     }

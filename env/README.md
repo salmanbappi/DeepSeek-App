@@ -61,7 +61,7 @@ env/
 │   └── build.sh            # Скрипт сборки liblse_compat.so
 ├── repo/                   # Локальный каталог кэша репозиториев (по умолчанию пуст)
 ├── scripts/                # Инженерные скрипты сопровождения
-│   ├── pack_bootstrap.py   # Конвертер zip -> tar.gz с очисткой doc/man и инъекцией extra-deb
+│   ├── pack_bootstrap.py   # Конвертер zip -> tar.gz/tar.zst с очисткой doc/man, инъекцией extra-deb и pnpm@11.28.5 (--pnpm-tgz)
 │   └── make_manifest.py    # Генератор детерминированного manifest.json для проверки целостности
 ├── dist/                   # Результат сборки assets для включения в APK
 │   └── env/                # Зеркало assets/env (bootstrap, overlay, pkg, manifest.json)
